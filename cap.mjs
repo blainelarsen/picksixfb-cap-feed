@@ -33,7 +33,7 @@ const rows = (s) =>
 const summary = await get(base + '/salary-cap-space');
 const seasons = summary
   .split('class="salary-cap-space-container" id="season-')
-  .slice(1, 3)
+  .slice(1)
   .map((chunk) => {
     const year = Number(chunk.slice(0, 4));
     const cap = cash(chunk.match(/Base Salary Cap: ([^<]+)/)[1]);
@@ -62,7 +62,7 @@ const seasons = summary
       throw Error('Invalid season');
     return { year, cap, teams };
   });
-if (seasons.length !== 2 || seasons[1].year !== seasons[0].year + 1)
+if (seasons.length < 3 || seasons[1].year !== seasons[0].year + 1)
   throw Error('Missing seasons');
 const key = (name) =>
   name
@@ -82,6 +82,11 @@ try {
 }
 for (const { slug, code } of seasons[0].teams) {
   const page = await get(base + '/salary-cap/' + slug);
+  const future = [];
+  for (const [,year,total,count] of page.matchAll(/id="y(\d{4})"[^]*?Total Cap Liabilities: ([^<]+)[^]*?Active Roster \((\d+) total/g)) {
+    if (+year > seasons.at(-1).year && cash(total)>0) future.push({year:+year,total:cash(total),count:+count})
+  }
+  seasons[0].teams.find(t=>t.code===code).future=future;
   for (const { year, teams } of seasons) {
     const team = teams.find((t) => t.code === code);
     const table = page
@@ -120,7 +125,7 @@ for (const { slug, code } of seasons[0].teams) {
     }
     if (
       team.players.length !== expected ||
-      expected < 10 ||
+      expected < 1 ||
       new Set(team.players.map((p) => p.id)).size !== expected
     )
       throw Error(
